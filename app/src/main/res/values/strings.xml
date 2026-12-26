@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">প্রজ্ঞা AI</string>
+    <string name="new_chat">নতুন চ্যাট</string>
+    <string name="chat_history">চ্যাট ইতিহাস</string>
+    <string name="input_placeholder">যেকোনো ভাষায় লিখুন বা বলুন…</string>
+    <string name="mode_fast">দ্রুত</string>
+    <string name="mode_deep">গভীর</string>
+    <string name="mode_design">ডিজাইন</string>
+    <string name="web_toggle">ওয়েব</string>
+    <string name="cd_web_toggle">ইন্টারনেট অনুসন্ধান চালু বা বন্ধ করুন</string>
+    <string name="attach_title">ফাইল বা ছবি যোগ করুন</string>
+    <string name="attach_photo">ছবি বাছাই করুন</string>
+    <string name="attach_photo_desc">গ্যালারি থেকে ছবি বিশ্লেষণ করুন</string>
+    <string name="attach_camera">ক্যামেরায় ছবি তুলুন</string>
+    <string name="attach_camera_desc">নতুন ছবি তুলে সাথে সাথে বিশ্লেষণ করুন</string>
+    <string name="attach_file">ডকুমেন্ট বা ফাইল</string>
+    <string name="attach_file_desc">PDF, কোড, টেক্সট, CSV বা যেকোনো ফাইল</string>
+    <string name="listening">শুনছি… এখন কথা বলুন</string>
+    <string name="mic_permission_needed">ভয়েস ইনপুট ব্যবহার করতে মাইক্রোফোন অনুমতি দিন।</string>
+    <string name="language_picker_title">ভাষা নির্বাচন করুন</string>
+    <string name="cd_open_drawer">চ্যাট ইতিহাস খুলুন</string>
+    <string name="cd_attach_file">ছবি বা ফাইল যোগ করুন</string>
+    <string name="cd_voice_input">ভয়েসে কথা বলুন</string>
+    <string name="cd_stop_voice">ভয়েস রেকর্ড বন্ধ করুন</string>
+    <string name="cd_send_message">বার্তা পাঠান</string>
+    <string name="cd_stop_generation">উত্তর তৈরি বন্ধ করুন</string>
+    <string name="cd_speak_message">শুনুন</string>
+    <string name="cd_stop_speaking">পড়া বন্ধ করুন</string>
+    <string name="cd_copy_message">কপি করুন</string>
+    <string name="cd_retry_message">আবার যাচাই করে সমাধান দিন</string>
+    <string name="cd_auto_speak">স্বয়ংক্রিয় ভয়েস পড়া</string>
+    <string name="cd_select_language">ভাষা পরিবর্তন করুন</string>
+    <string name="cd_remove_attachment">সংযুক্তি সরান</string>
+    <string name="cd_delete_chat">চ্যাট মুছুন</string>
+    <string name="cd_hero_orb">প্রজ্ঞা AI বুদ্ধিমত্তার প্রতীক</string>
+</resources>

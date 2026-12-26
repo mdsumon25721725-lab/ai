@@ -1,0 +1,6 @@
+{
+  "name": "প্রজ্ঞা AI",
+  "description": "যেকোনো ভাষায় ভয়েস ও টেক্সটে কথা বলার, জটিল সমস্যা সমাধান, স্বয়ংক্রিয়ভাবে পুনরায় চেষ্টা করে কাজ সম্পন্ন করার এবং ছবি ও ফাইল বিশ্লেষণের এআই সহকারী।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
