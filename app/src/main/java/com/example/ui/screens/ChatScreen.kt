@@ -160,6 +160,9 @@ fun ChatScreen(
             onOpenLanguagePicker = { viewModel.setShowLanguageSheet(true) },
             onRefreshFirebaseHealth = viewModel::refreshFirebaseHealth,
             onImportFirebaseConfig = viewModel::importFirebaseConfigFromUri,
+            onSaveFirebaseJsonText = viewModel::importFirebaseConfigFromText,
+            onSaveManualFirebaseConfig = viewModel::saveManualFirebaseConfig,
+            onClearSavedFirebaseConfig = viewModel::clearSavedFirebaseConfig,
             onClearAllChats = viewModel::clearAllChats,
             onRunAgentTask = viewModel::runAgentTask,
         )

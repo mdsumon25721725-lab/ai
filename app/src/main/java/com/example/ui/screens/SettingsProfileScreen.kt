@@ -102,6 +102,7 @@ import com.example.ai.FirebaseHealthStatus
 import com.example.data.local.UserProfile
 import com.example.data.model.AgentMode
 import com.example.data.model.LanguageOption
+import com.example.ui.components.FirebaseKeySettingsCard
 import com.example.ui.theme.ProggyaTheme
 import kotlinx.coroutines.launch
 
@@ -123,6 +124,9 @@ fun SettingsProfileScreen(
     onOpenLanguagePicker: () -> Unit,
     onRefreshFirebaseHealth: () -> Unit,
     onImportFirebaseConfig: (Uri, (Boolean, String) -> Unit) -> Unit,
+    onSaveFirebaseJsonText: (String, (Boolean, String) -> Unit) -> Unit,
+    onSaveManualFirebaseConfig: (String, String, String, String, (Boolean, String) -> Unit) -> Unit,
+    onClearSavedFirebaseConfig: ((String) -> Unit) -> Unit,
     onClearAllChats: () -> Unit,
     onRunAgentTask: (prompt: String, mode: AgentMode) -> Unit,
 ) {
@@ -803,6 +807,31 @@ fun SettingsProfileScreen(
                             Text("সব চ্যাট ইতিহাস মুছুন")
                         }
                     }
+                }
+
+                // 6. Permanent Hidden Secret Key & Firebase Setup (at the very bottom of Settings)
+                item(key = "secret_key_section") {
+                    FirebaseKeySettingsCard(
+                        firebaseHealth = firebaseHealth,
+                        onPickJsonFile = {
+                            firebaseConfigLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                        },
+                        onSaveJsonText = { rawJson ->
+                            onSaveFirebaseJsonText(rawJson) { _, message ->
+                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            }
+                        },
+                        onSaveManualConfig = { projectId, appId, apiKey, senderId ->
+                            onSaveManualFirebaseConfig(projectId, appId, apiKey, senderId) { _, message ->
+                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            }
+                        },
+                        onClearSavedKey = {
+                            onClearSavedFirebaseConfig { message ->
+                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            }
+                        },
+                    )
                 }
 
                 item {

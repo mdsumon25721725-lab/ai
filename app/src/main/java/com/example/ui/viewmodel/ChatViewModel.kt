@@ -9,8 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.AutonomousAiEngine
 import com.example.ai.FirebaseHealthStatus
 import com.example.ai.checkFirebaseHealth
+import com.example.ai.clearImportedFirebaseConfig
 import com.example.ai.configureAppCheck
 import com.example.ai.importGoogleServicesJson
+import com.example.ai.saveManualFirebaseConfig
 import com.example.data.local.ChatDatabase
 import com.example.data.local.ChatRepository
 import com.example.data.local.ProfilePreferences
@@ -335,6 +337,53 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val msg = err.localizedMessage ?: "সঠিক google-services.json ফাইল নির্বাচন করুন।"
                 onResult(false, msg)
             }
+        }
+    }
+
+    fun importFirebaseConfigFromText(rawJson: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val result = importGoogleServicesJson(getApplication(), rawJson)
+            result.onSuccess { health ->
+                _firebaseHealth.value = health
+                _errorBanner.value = null
+                onResult(true, "গোপন কী স্থায়ীভাবে সংরক্ষিত ও সংযুক্ত হয়েছে!")
+            }.onFailure { err ->
+                val msg = err.localizedMessage ?: "সঠিক google-services.json লেখা পেস্ট করুন।"
+                onResult(false, msg)
+            }
+        }
+    }
+
+    fun saveManualFirebaseConfig(
+        projectId: String,
+        appId: String,
+        apiKey: String,
+        senderId: String,
+        onResult: (Boolean, String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val result = saveManualFirebaseConfig(
+                context = getApplication(),
+                projectId = projectId,
+                appId = appId,
+                apiKey = apiKey,
+                senderId = senderId,
+            )
+            result.onSuccess { health ->
+                _firebaseHealth.value = health
+                _errorBanner.value = null
+                onResult(true, "গোপন কী স্থায়ীভাবে সংরক্ষিত ও সংযুক্ত হয়েছে!")
+            }.onFailure { err ->
+                val msg = err.localizedMessage ?: "সঠিক Project ID, App ID এবং API Key দিন।"
+                onResult(false, msg)
+            }
+        }
+    }
+
+    fun clearSavedFirebaseConfig(onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            _firebaseHealth.value = clearImportedFirebaseConfig(getApplication())
+            onResult("সংরক্ষিত গোপন কী মুছে ফেলা হয়েছে।")
         }
     }
 
