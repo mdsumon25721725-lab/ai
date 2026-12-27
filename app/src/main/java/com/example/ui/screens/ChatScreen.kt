@@ -142,6 +142,37 @@ fun ChatScreen(
     val glowSecondary = ProggyaTheme.extended.glowSecondary
     val bgColor = MaterialTheme.colorScheme.background
 
+    if (uiState.showSettings) {
+        SettingsProfileScreen(
+            userProfile = uiState.userProfile,
+            selectedLanguage = uiState.selectedLanguage,
+            isDarkTheme = uiState.isDarkTheme,
+            webSearchEnabled = uiState.webSearchEnabled,
+            autoSpeakEnabled = voiceState.autoSpeakEnabled,
+            sessionCount = uiState.sessions.size,
+            firebaseHealth = uiState.firebaseHealth,
+            onBack = viewModel::closeSettings,
+            onSaveProfile = viewModel::saveUserProfile,
+            onToggleTheme = viewModel::toggleTheme,
+            onToggleWebSearch = viewModel::toggleWebSearch,
+            onToggleAutoSpeak = viewModel::toggleAutoSpeak,
+            onToggleAutoRetry = viewModel::toggleAutoRetry,
+            onOpenLanguagePicker = { viewModel.setShowLanguageSheet(true) },
+            onRefreshFirebaseHealth = viewModel::refreshFirebaseHealth,
+            onClearAllChats = viewModel::clearAllChats,
+            onRunAgentTask = viewModel::runAgentTask,
+        )
+
+        if (uiState.showLanguageSheet) {
+            LanguagePickerSheet(
+                selected = uiState.selectedLanguage,
+                onSelect = viewModel::selectLanguage,
+                onDismiss = { viewModel.setShowLanguageSheet(false) },
+            )
+        }
+        return
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -149,6 +180,8 @@ fun ChatScreen(
                 sessions = uiState.sessions,
                 activeSessionId = uiState.activeSessionId,
                 isDarkTheme = uiState.isDarkTheme,
+                userDisplayName = uiState.userProfile.displayName,
+                userYoutubeHandle = uiState.userProfile.youtubeHandle,
                 onNewChat = {
                     viewModel.startNewChat()
                     scope.launch { drawerState.close() }
@@ -159,6 +192,10 @@ fun ChatScreen(
                 },
                 onDeleteSession = viewModel::deleteSession,
                 onToggleTheme = viewModel::toggleTheme,
+                onOpenSettings = {
+                    scope.launch { drawerState.close() }
+                    viewModel.openSettings()
+                },
             )
         },
     ) {

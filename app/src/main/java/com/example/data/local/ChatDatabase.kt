@@ -88,6 +88,10 @@ class ChatRepository(private val dao: ChatDao) {
         dao.deleteSession(sessionId)
     }
 
+    suspend fun clearAllSessions() {
+        dao.deleteAllSessions()
+    }
+
     private fun ChatMessage.toEntity(): ChatMessageEntity = ChatMessageEntity(
         id = id,
         sessionId = sessionId,

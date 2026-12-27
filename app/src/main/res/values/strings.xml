@@ -2,7 +2,8 @@
     <string name="app_name">প্রজ্ঞা AI</string>
     <string name="new_chat">নতুন চ্যাট</string>
     <string name="chat_history">চ্যাট ইতিহাস</string>
-    <string name="input_placeholder">যেকোনো ভাষায় লিখুন বা বলুন…</string>
+    <string name="input_placeholder">লিখুন বা বলুন…</string>
+    <string name="settings_and_profile">সেটিংস ও প্রোফাইল</string>
     <string name="mode_fast">দ্রুত</string>
     <string name="mode_deep">গভীর</string>
     <string name="mode_design">ডিজাইন</string>

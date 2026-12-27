@@ -91,7 +91,11 @@ private data class CollectedStream(
 
 class AutonomousAiEngine {
 
-    private fun buildSystemInstruction(language: LanguageOption, webEnabled: Boolean): Content = content {
+    private fun buildSystemInstruction(
+        language: LanguageOption,
+        webEnabled: Boolean,
+        userContext: String? = null,
+    ): Content = content {
         val langRule = if (language.code == "auto") {
             "Always detect and reply fluently in the exact same language the user used (Bengali, English, Hindi, Arabic, Urdu, Spanish, Japanese, etc.). If a question involves Bengali, reply in clear, natural, modern Bengali."
         } else {
@@ -102,6 +106,11 @@ class AutonomousAiEngine {
         } else {
             "Internet search is currently toggled off by the user. Answer accurately from your reasoning and any attached files."
         }
+        val profileSection = if (!userContext.isNullOrBlank()) {
+            "\n\nUser profile context (use naturally when relevant, never expose raw labels):\n$userContext"
+        } else {
+            ""
+        }
         text(
             """
             You are Proggya AI (প্রজ্ঞা AI), an expert multilingual autonomous AI agent.
@@ -111,7 +120,7 @@ class AutonomousAiEngine {
             3. Analyze every problem thoroughly before answering: break down complex math, logic, coding, debugging, science, planning, research, and multimodal image/file questions step by step.
             4. If the user asks you to design an app or website UI, provide a brief overview followed by ONE complete, self-contained interactive HTML5/CSS/JS document inside ```html ... ``` so the app can render a live interactive preview!
             5. Self-check accuracy, calculations, edge cases, and completeness before presenting your final answer. Never fabricate URLs or unverified facts.
-            6. Format answers cleanly using clear headings, concise bullet points, and fenced code blocks where helpful.
+            6. Format answers cleanly using clear headings, concise bullet points, and fenced code blocks where helpful.$profileSection
             """.trimIndent(),
         )
     }
@@ -149,10 +158,11 @@ class AutonomousAiEngine {
         webEnabled: Boolean,
         customSystemPrompt: String? = null,
         maxTokens: Int? = null,
+        userContext: String? = null,
     ): GenerativeModel = Firebase.ai.generativeModel(
         modelName = modelName,
         systemInstruction = customSystemPrompt?.let { prompt -> content { text(prompt) } }
-            ?: buildSystemInstruction(language, webEnabled),
+            ?: buildSystemInstruction(language, webEnabled, userContext),
         tools = webTools(webEnabled),
         generationConfig = generationConfig {
             if (maxTokens != null) {
@@ -332,6 +342,7 @@ class AutonomousAiEngine {
         history: List<ChatMessage>,
         language: LanguageOption,
         webEnabled: Boolean,
+        userContext: String? = null,
         onProgress: (AgentProgressUpdate) -> Unit,
     ): AgentProgressUpdate {
         val chatHistory = buildChatHistory(history)
@@ -358,8 +369,8 @@ class AutonomousAiEngine {
         onProgress(AgentProgressUpdate("", initialTrace))
 
         val result = try {
-            val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, usedWeb)
-            val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, usedWeb)
+            val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, usedWeb, userContext = userContext)
+            val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, usedWeb, userContext = userContext)
             streamChatTurn(primary, fallback, chatHistory, userContent) { partial ->
                 onProgress(
                     AgentProgressUpdate(
@@ -374,8 +385,8 @@ class AutonomousAiEngine {
             if (usedWeb && isUnsupportedToolError(e)) {
                 Log.w(TAG, "Web search tool unsupported; retrying without tools", e)
                 usedWeb = false
-                val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, false)
-                val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, false)
+                val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, false, userContext = userContext)
+                val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, false, userContext = userContext)
                 streamChatTurn(primary, fallback, chatHistory, userContent) { partial ->
                     onProgress(AgentProgressUpdate(partial.text, initialTrace.copy(webEnabled = false)))
                 }
@@ -582,8 +593,11 @@ class AutonomousAiEngine {
         language: LanguageOption,
         webEnabled: Boolean,
         previousAnswerToImprove: String? = null,
+        maxAttempts: Int = MAX_AGENT_ATTEMPTS,
+        userContext: String? = null,
         onProgress: (AgentProgressUpdate) -> Unit,
     ): AgentProgressUpdate {
+        val allowedAttempts = maxAttempts.coerceIn(1, MAX_AGENT_ATTEMPTS)
         val chatHistory = buildChatHistory(history)
         val steps = mutableListOf<AgentStep>()
         var usedWeb = webEnabled
@@ -601,7 +615,7 @@ class AutonomousAiEngine {
                     trace = AgentTrace(
                         mode = AgentMode.DEEP_SOLVE,
                         attemptsUsed = attempt,
-                        maxAttempts = MAX_AGENT_ATTEMPTS,
+                        maxAttempts = allowedAttempts,
                         confidenceScore = score,
                         verified = verified,
                         isRunning = isRunning,
@@ -670,7 +684,7 @@ class AutonomousAiEngine {
         var finalScore: Int? = null
         var attemptsUsed = 0
 
-        for (attempt in 1..MAX_AGENT_ATTEMPTS) {
+        for (attempt in 1..allowedAttempts) {
             currentCoroutineContext().ensureActive()
             attemptsUsed = attempt
             val execStepId = UUID.randomUUID().toString()
@@ -704,8 +718,8 @@ class AutonomousAiEngine {
             var currentAttemptText = ""
             try {
                 val execResult = try {
-                    val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, usedWeb)
-                    val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, usedWeb)
+                    val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, usedWeb, userContext = userContext)
+                    val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, usedWeb, userContext = userContext)
                     streamChatTurn(primary, fallback, chatHistory, userContent) { partial ->
                         if (partial.webSources.isNotEmpty()) collectedSources = partial.webSources
                         if (partial.searchQueries.isNotEmpty()) collectedQueries = partial.searchQueries
@@ -714,8 +728,8 @@ class AutonomousAiEngine {
                 } catch (e: Exception) {
                     if (usedWeb && isUnsupportedToolError(e)) {
                         usedWeb = false
-                        val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, false)
-                        val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, false)
+                        val primary = createChatModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, language, false, userContext = userContext)
+                        val fallback = createChatModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, language, false, userContext = userContext)
                         streamChatTurn(primary, fallback, chatHistory, userContent) { partial ->
                             emit(partial.text, true, attempt, false, finalScore)
                         }
@@ -744,11 +758,11 @@ class AutonomousAiEngine {
                 if (!isTransientAiFailure(e) && e !is IllegalStateException) throw e
                 updateStep(steps, execStepId) {
                     it.copy(
-                        status = if (attempt < MAX_AGENT_ATTEMPTS) StepStatus.RETRYING else StepStatus.FAILED,
-                        detail = if (attempt < MAX_AGENT_ATTEMPTS) "সমস্যা হয়েছে, স্বয়ংক্রিয়ভাবে আবার চেষ্টা করা হচ্ছে…" else (e.localizedMessage ?: "ব্যর্থ হয়েছে।"),
+                        status = if (attempt < allowedAttempts) StepStatus.RETRYING else StepStatus.FAILED,
+                        detail = if (attempt < allowedAttempts) "সমস্যা হয়েছে, স্বয়ংক্রিয়ভাবে আবার চেষ্টা করা হচ্ছে…" else (e.localizedMessage ?: "ব্যর্থ হয়েছে।"),
                     )
                 }
-                if (attempt == MAX_AGENT_ATTEMPTS && bestAnswer.isBlank()) throw e
+                if (attempt == allowedAttempts && bestAnswer.isBlank()) throw e
                 continue
             }
 
@@ -784,7 +798,7 @@ class AutonomousAiEngine {
             finalScore = bestScore
 
             val isAccepted = verification.passed && verification.confidenceScore >= 82
-            if (isAccepted || attempt == MAX_AGENT_ATTEMPTS) {
+            if (isAccepted || attempt == allowedAttempts) {
                 verified = verification.passed || verification.confidenceScore >= 75
                 updateStep(steps, verifyStepId) {
                     it.copy(
@@ -824,7 +838,7 @@ class AutonomousAiEngine {
             trace = AgentTrace(
                 mode = AgentMode.DEEP_SOLVE,
                 attemptsUsed = attemptsUsed.coerceAtLeast(1),
-                maxAttempts = MAX_AGENT_ATTEMPTS,
+                maxAttempts = allowedAttempts,
                 confidenceScore = finalScore,
                 verified = verified,
                 isRunning = false,

@@ -7,8 +7,13 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AutonomousAiEngine
+import com.example.ai.FirebaseHealthStatus
+import com.example.ai.checkFirebaseHealth
+import com.example.ai.configureAppCheck
 import com.example.data.local.ChatDatabase
 import com.example.data.local.ChatRepository
+import com.example.data.local.ProfilePreferences
+import com.example.data.local.UserProfile
 import com.example.data.model.AgentMode
 import com.example.data.model.ChatMessage
 import com.example.data.model.ChatSession
@@ -53,29 +58,46 @@ data class ChatScreenUiState(
     val errorBanner: String? = null,
     val showAttachmentSheet: Boolean = false,
     val showLanguageSheet: Boolean = false,
+    val showSettings: Boolean = false,
     val activeDesignPreview: GeneratedDesign? = null,
+    val userProfile: UserProfile = UserProfile(),
+    val firebaseHealth: FirebaseHealthStatus = FirebaseHealthStatus(
+        isInitialized = false,
+        projectId = null,
+        appId = null,
+        hasGoogleServicesRes = false,
+        messageBn = "পরীক্ষা করা হচ্ছে…",
+    ),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = ChatRepository(ChatDatabase.getInstance(application).chatDao())
+    private val profilePrefs = ProfilePreferences(application)
     private val aiEngine = AutonomousAiEngine()
+
+    private val initialProfile = profilePrefs.profile.value
+    private val initialLanguage = SupportedLanguages.ALL.firstOrNull {
+        it.code == initialProfile.preferredLanguageCode
+    } ?: SupportedLanguages.AUTO
 
     private val _activeSessionId = MutableStateFlow<String?>(null)
     private val _inputText = MutableStateFlow("")
     private val _pendingAttachments = MutableStateFlow<List<PendingAttachment>>(emptyList())
-    private val _selectedLanguage = MutableStateFlow(SupportedLanguages.AUTO)
+    private val _selectedLanguage = MutableStateFlow(initialLanguage)
     private val _agentMode = MutableStateFlow(AgentMode.DEEP_SOLVE)
-    private val _webSearchEnabled = MutableStateFlow(true)
+    private val _webSearchEnabled = MutableStateFlow(initialProfile.defaultWebSearch)
     private val _streamingMessage = MutableStateFlow<ChatMessage?>(null)
     private val _isGenerating = MutableStateFlow(false)
     private val _isProcessingAttachment = MutableStateFlow(false)
-    private val _isDarkTheme = MutableStateFlow(true)
+    private val _isDarkTheme = MutableStateFlow(initialProfile.darkTheme)
     private val _errorBanner = MutableStateFlow<String?>(null)
     private val _showAttachmentSheet = MutableStateFlow(false)
     private val _showLanguageSheet = MutableStateFlow(false)
+    private val _showSettings = MutableStateFlow(false)
     private val _activeDesignPreview = MutableStateFlow<GeneratedDesign?>(null)
+    private val _firebaseHealth = MutableStateFlow(checkFirebaseHealth(application))
 
     private var generationJob: Job? = null
 
@@ -88,7 +110,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         },
-    )
+    ).also {
+        it.setAutoSpeak(initialProfile.autoSpeakDefault)
+    }
 
     val voiceState: StateFlow<VoiceUiState> = voiceManager.state
 
@@ -109,6 +133,20 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val webSearchEnabled: Boolean,
     )
 
+    private data class ChromePart1(
+        val isGenerating: Boolean,
+        val isProcessingAttachment: Boolean,
+        val isDarkTheme: Boolean,
+        val errorBanner: String?,
+    )
+
+    private data class ChromePart2(
+        val showAttachmentSheet: Boolean,
+        val showLanguageSheet: Boolean,
+        val showSettings: Boolean,
+        val activeDesignPreview: GeneratedDesign?,
+    )
+
     private data class ChromeControls(
         val isGenerating: Boolean,
         val isProcessingAttachment: Boolean,
@@ -116,7 +154,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val errorBanner: String?,
         val showAttachmentSheet: Boolean,
         val showLanguageSheet: Boolean,
+        val showSettings: Boolean,
         val activeDesignPreview: GeneratedDesign?,
+        val userProfile: UserProfile,
+        val firebaseHealth: FirebaseHealthStatus,
     )
 
     private val coreControlsFlow = combine(
@@ -135,26 +176,35 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _isDarkTheme,
         _errorBanner,
     ) { generating, processing, dark, error ->
-        listOf<Any?>(generating, processing, dark, error)
+        ChromePart1(generating, processing, dark, error)
     }
 
     private val chromePart2 = combine(
         _showAttachmentSheet,
         _showLanguageSheet,
+        _showSettings,
         _activeDesignPreview,
-    ) { attachSheet, langSheet, preview ->
-        Triple(attachSheet, langSheet, preview)
+    ) { attachSheet, langSheet, settings, preview ->
+        ChromePart2(attachSheet, langSheet, settings, preview)
     }
 
-    private val chromeControlsFlow = combine(chromePart1, chromePart2) { p1, p2 ->
+    private val chromeControlsFlow = combine(
+        chromePart1,
+        chromePart2,
+        profilePrefs.profile,
+        _firebaseHealth,
+    ) { p1, p2, profile, health ->
         ChromeControls(
-            isGenerating = p1[0] as Boolean,
-            isProcessingAttachment = p1[1] as Boolean,
-            isDarkTheme = p1[2] as Boolean,
-            errorBanner = p1[3] as String?,
-            showAttachmentSheet = p2.first,
-            showLanguageSheet = p2.second,
-            activeDesignPreview = p2.third,
+            isGenerating = p1.isGenerating,
+            isProcessingAttachment = p1.isProcessingAttachment,
+            isDarkTheme = p1.isDarkTheme,
+            errorBanner = p1.errorBanner,
+            showAttachmentSheet = p2.showAttachmentSheet,
+            showLanguageSheet = p2.showLanguageSheet,
+            showSettings = p2.showSettings,
+            activeDesignPreview = p2.activeDesignPreview,
+            userProfile = profile,
+            firebaseHealth = health,
         )
     }
 
@@ -190,9 +240,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             errorBanner = chrome.errorBanner,
             showAttachmentSheet = chrome.showAttachmentSheet,
             showLanguageSheet = chrome.showLanguageSheet,
+            showSettings = chrome.showSettings,
             activeDesignPreview = chrome.activeDesignPreview,
+            userProfile = chrome.userProfile,
+            firebaseHealth = chrome.firebaseHealth,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ChatScreenUiState())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        ChatScreenUiState(
+            selectedLanguage = initialLanguage,
+            webSearchEnabled = initialProfile.defaultWebSearch,
+            isDarkTheme = initialProfile.darkTheme,
+            userProfile = initialProfile,
+            firebaseHealth = _firebaseHealth.value,
+        ),
+    )
 
     fun updateInputText(text: String) {
         _inputText.value = text
@@ -203,16 +266,61 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleWebSearch() {
-        _webSearchEnabled.update { !it }
+        val next = !_webSearchEnabled.value
+        _webSearchEnabled.value = next
+        profilePrefs.updateWebSearch(next)
     }
 
     fun selectLanguage(language: LanguageOption) {
         _selectedLanguage.value = language
         _showLanguageSheet.value = false
+        profilePrefs.updateLanguage(language.code)
     }
 
     fun toggleTheme() {
-        _isDarkTheme.update { !it }
+        val next = !_isDarkTheme.value
+        _isDarkTheme.value = next
+        profilePrefs.updateDarkTheme(next)
+    }
+
+    fun toggleAutoRetry() {
+        val current = profilePrefs.profile.value
+        profilePrefs.saveProfile(current.copy(autoRetryEnabled = !current.autoRetryEnabled))
+    }
+
+    fun openSettings() {
+        refreshFirebaseHealth()
+        _showSettings.value = true
+    }
+
+    fun closeSettings() {
+        _showSettings.value = false
+    }
+
+    fun saveUserProfile(updated: UserProfile) {
+        profilePrefs.saveProfile(updated)
+        _isDarkTheme.value = updated.darkTheme
+        _webSearchEnabled.value = updated.defaultWebSearch
+        voiceManager.setAutoSpeak(updated.autoSpeakDefault)
+        SupportedLanguages.ALL.firstOrNull { it.code == updated.preferredLanguageCode }?.let {
+            _selectedLanguage.value = it
+        }
+    }
+
+    fun refreshFirebaseHealth() {
+        var health = checkFirebaseHealth(getApplication())
+        if (!health.isInitialized && health.hasGoogleServicesRes) {
+            configureAppCheck(getApplication(), null)
+            health = checkFirebaseHealth(getApplication())
+        }
+        _firebaseHealth.value = health
+    }
+
+    fun runAgentTask(prompt: String, mode: AgentMode) {
+        _showSettings.value = false
+        _webSearchEnabled.value = true
+        profilePrefs.updateWebSearch(true)
+        sendPrompt(overrideText = prompt, forcedMode = mode)
     }
 
     fun setShowAttachmentSheet(show: Boolean) {
@@ -260,6 +368,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             if (_activeSessionId.value == sessionId) {
                 _activeSessionId.value = null
             }
+        }
+    }
+
+    fun clearAllChats() {
+        stopGeneration()
+        voiceManager.stopSpeaking()
+        viewModelScope.launch {
+            repository.clearAllSessions()
+            _activeSessionId.value = null
+            _errorBanner.value = null
         }
     }
 
@@ -465,6 +583,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         try {
+            var health = checkFirebaseHealth(getApplication())
+            if (!health.isInitialized) {
+                configureAppCheck(getApplication(), null)
+                health = checkFirebaseHealth(getApplication())
+            }
+            _firebaseHealth.value = health
+            if (!health.isInitialized) {
+                persistError(assistantMsgId, sessionId, startMs, health.messageBn)
+                return
+            }
+
+            val profile = profilePrefs.profile.value
+            val userContext = buildUserContext(profile)
+            val maxAttempts = if (profile.autoRetryEnabled) 3 else 1
+
             val finalResult = when (mode) {
                 AgentMode.FAST -> aiEngine.runFastChat(
                     promptText = promptText,
@@ -472,6 +605,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     history = history,
                     language = language,
                     webEnabled = webEnabled,
+                    userContext = userContext,
                     onProgress = progressHandler,
                 )
                 AgentMode.DEEP_SOLVE -> aiEngine.runDeepAutonomousSolve(
@@ -481,6 +615,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     language = language,
                     webEnabled = webEnabled,
                     previousAnswerToImprove = previousAnswerToImprove,
+                    maxAttempts = maxAttempts,
+                    userContext = userContext,
                     onProgress = progressHandler,
                 )
                 AgentMode.DESIGN -> aiEngine.runDesignStudio(
@@ -595,7 +731,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleAutoSpeak() {
-        voiceManager.toggleAutoSpeak()
+        val next = !voiceState.value.autoSpeakEnabled
+        voiceManager.setAutoSpeak(next)
+        profilePrefs.updateAutoSpeak(next)
+    }
+
+    private fun buildUserContext(profile: UserProfile): String? {
+        val parts = mutableListOf<String>()
+        if (profile.displayName.isNotBlank()) parts.add("Name: ${profile.displayName}")
+        if (profile.bio.isNotBlank()) parts.add("Role/Bio: ${profile.bio}")
+        if (profile.youtubeHandle.isNotBlank()) parts.add("Public YouTube channel: ${profile.youtubeHandle}")
+        return parts.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 
     private fun buildSessionTitle(promptText: String, attachments: List<PendingAttachment>): String {

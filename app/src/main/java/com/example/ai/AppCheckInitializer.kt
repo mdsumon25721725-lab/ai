@@ -16,10 +16,49 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+data class FirebaseHealthStatus(
+    val isInitialized: Boolean,
+    val projectId: String?,
+    val appId: String?,
+    val hasGoogleServicesRes: Boolean,
+    val messageBn: String,
+)
+
+fun checkFirebaseHealth(context: Context): FirebaseHealthStatus {
+    val appIdRes = context.resources.getIdentifier("google_app_id", "string", context.packageName)
+    val apiKeyRes = context.resources.getIdentifier("google_api_key", "string", context.packageName)
+    val projectIdRes = context.resources.getIdentifier("project_id", "string", context.packageName)
+    val hasRes = appIdRes != 0 && apiKeyRes != 0 && projectIdRes != 0
+    val projectId = if (projectIdRes != 0) runCatching { context.getString(projectIdRes) }.getOrNull() else null
+    val appId = if (appIdRes != 0) runCatching { context.getString(appIdRes) }.getOrNull() else null
+    val initialized = runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+
+    val messageBn = when {
+        initialized -> "Firebase AI Logic সংযুক্ত ও প্রস্তুত।"
+        !hasRes -> "এই APK-তে Firebase কনফিগারেশন (google-services.json) যুক্ত হয়নি। AI Studio থেকে সরাসরি APK ডাউনলোড করুন অথবা GitHub Secrets-এ GOOGLE_SERVICES_JSON যোগ করে পুনরায় বিল্ড করুন।"
+        else -> "Firebase শুরু করা যায়নি। অ্যাপটি বন্ধ করে আবার চালু করুন।"
+    }
+    return FirebaseHealthStatus(
+        isInitialized = initialized,
+        projectId = projectId,
+        appId = appId,
+        hasGoogleServicesRes = hasRes,
+        messageBn = messageBn,
+    )
+}
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
+        // Ensure FirebaseApp is initialized before App Check or Firebase.ai calls
         if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+            val initialized = FirebaseApp.initializeApp(context)
+            if (initialized == null) {
+                Log.e(
+                    TAG,
+                    "FirebaseApp.initializeApp returned null. Verify app/google-services.json is bundled in this build.",
+                )
+                return
+            }
         }
 
         if (BuildConfig.DEBUG) {

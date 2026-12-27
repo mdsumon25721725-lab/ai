@@ -72,4 +72,7 @@ interface ChatDao {
 
     @Query("DELETE FROM chat_messages WHERE id = :messageId")
     suspend fun deleteMessage(messageId: String)
+
+    @Query("DELETE FROM chat_sessions")
+    suspend fun deleteAllSessions()
 }

@@ -194,6 +194,10 @@ class VoiceManager(
         _state.update { it.copy(autoSpeakEnabled = !it.autoSpeakEnabled) }
     }
 
+    fun setAutoSpeak(enabled: Boolean) {
+        _state.update { it.copy(autoSpeakEnabled = enabled) }
+    }
+
     fun clearVoiceError() {
         _state.update { it.copy(voiceError = null) }
     }
