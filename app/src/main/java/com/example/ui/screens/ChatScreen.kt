@@ -159,6 +159,7 @@ fun ChatScreen(
             onToggleAutoRetry = viewModel::toggleAutoRetry,
             onOpenLanguagePicker = { viewModel.setShowLanguageSheet(true) },
             onRefreshFirebaseHealth = viewModel::refreshFirebaseHealth,
+            onImportFirebaseConfig = viewModel::importFirebaseConfigFromUri,
             onClearAllChats = viewModel::clearAllChats,
             onRunAgentTask = viewModel::runAgentTask,
         )

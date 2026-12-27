@@ -122,6 +122,7 @@ fun SettingsProfileScreen(
     onToggleAutoRetry: () -> Unit,
     onOpenLanguagePicker: () -> Unit,
     onRefreshFirebaseHealth: () -> Unit,
+    onImportFirebaseConfig: (Uri, (Boolean, String) -> Unit) -> Unit,
     onClearAllChats: () -> Unit,
     onRunAgentTask: (prompt: String, mode: AgentMode) -> Unit,
 ) {
@@ -155,6 +156,18 @@ fun SettingsProfileScreen(
             snackbarHostState.showSnackbar(
                 if (granted) "মাইক্রোফোন অনুমতি দেওয়া হয়েছে।" else "মাইক্রোফোন অনুমতি বাতিল করা হয়েছে।",
             )
+        }
+    }
+
+    val firebaseConfigLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onImportFirebaseConfig(uri) { _, message ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(message)
+                }
+            }
         }
     }
 
@@ -717,6 +730,30 @@ fun SettingsProfileScreen(
                                             MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
                                         },
                                     )
+                                }
+                                if (!firebaseHealth.isInitialized) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Button(
+                                        onClick = {
+                                            firebaseConfigLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = MaterialTheme.colorScheme.onError,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("import_google_services_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.FolderOpen,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("google-services.json ফাইল যুক্ত করুন")
+                                    }
                                 }
                             }
                         }

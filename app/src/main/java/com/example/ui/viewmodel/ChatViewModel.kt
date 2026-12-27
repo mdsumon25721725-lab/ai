@@ -10,6 +10,7 @@ import com.example.ai.AutonomousAiEngine
 import com.example.ai.FirebaseHealthStatus
 import com.example.ai.checkFirebaseHealth
 import com.example.ai.configureAppCheck
+import com.example.ai.importGoogleServicesJson
 import com.example.data.local.ChatDatabase
 import com.example.data.local.ChatRepository
 import com.example.data.local.ProfilePreferences
@@ -309,11 +310,32 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshFirebaseHealth() {
         var health = checkFirebaseHealth(getApplication())
-        if (!health.isInitialized && health.hasGoogleServicesRes) {
+        if (!health.isInitialized && (health.hasGoogleServicesRes || health.hasImportedConfig)) {
             configureAppCheck(getApplication(), null)
             health = checkFirebaseHealth(getApplication())
         }
         _firebaseHealth.value = health
+    }
+
+    fun importFirebaseConfigFromUri(uri: Uri, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val content = getApplication<Application>().contentResolver
+                    .openInputStream(uri)
+                    ?.bufferedReader()
+                    ?.use { it.readText() }
+                    ?: throw IllegalStateException("ফাইলটি পড়া যায়নি।")
+                importGoogleServicesJson(getApplication(), content).getOrThrow()
+            }
+            result.onSuccess { health ->
+                _firebaseHealth.value = health
+                _errorBanner.value = null
+                onResult(true, "Firebase সফলভাবে সংযুক্ত হয়েছে!")
+            }.onFailure { err ->
+                val msg = err.localizedMessage ?: "সঠিক google-services.json ফাইল নির্বাচন করুন।"
+                onResult(false, msg)
+            }
+        }
     }
 
     fun runAgentTask(prompt: String, mode: AgentMode) {
