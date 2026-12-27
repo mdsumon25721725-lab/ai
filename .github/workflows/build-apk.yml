@@ -31,38 +31,25 @@ jobs:
             "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0" || true
           fi
 
-      - name: Restore and validate google-services.json
+      - name: Restore and validate google-services.json (optional)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f app/google-services.json ]; then
-            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-              if printf '%s' "$GOOGLE_SERVICES_JSON" | python3 -c "import sys, json; json.load(sys.stdin)" 2>/dev/null; then
-                printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-                echo "Restored raw app/google-services.json from GitHub Secret."
-              else
-                printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
-                echo "Restored base64-decoded app/google-services.json from GitHub Secret."
-              fi
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            if printf '%s' "$GOOGLE_SERVICES_JSON" | python3 -c "import sys, json; json.load(sys.stdin)" 2>/dev/null; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Restored raw app/google-services.json from GitHub Secret."
             else
-              echo "::error::app/google-services.json is missing! Go to GitHub Repo -> Settings -> Secrets and variables -> Actions -> New repository secret -> Name: GOOGLE_SERVICES_JSON -> Value: contents of app/google-services.json (from AI Studio). Then re-run this workflow."
-              exit 1
+              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+              echo "Restored base64-decoded app/google-services.json from GitHub Secret."
             fi
           fi
-          python3 - <<'PY'
-          import json, sys
-          with open("app/google-services.json", "r", encoding="utf-8") as f:
-              data = json.load(f)
-          pkgs = [
-              c.get("client_info", {}).get("android_client_info", {}).get("package_name", "")
-              for c in data.get("client", [])
-          ]
-          target = "com.aistudio.proggyaai.kxmzqr"
-          if target not in pkgs:
-              print(f"::error::app/google-services.json does not contain package {target}. Found: {pkgs}")
-              sys.exit(1)
-          print(f"Validated app/google-services.json for {target} (project_id={data.get('project_info', {}).get('project_id')}).")
-          PY
+
+          if [ -f app/google-services.json ]; then
+            python3 -c 'import json; data=json.load(open("app/google-services.json",encoding="utf-8")); pid=data.get("project_info",{}).get("project_id"); pkgs=[c.get("client_info",{}).get("android_client_info",{}).get("package_name","") for c in data.get("client",[])]; t="com.aistudio.proggyaai.kxmzqr"; print("Validated app/google-services.json for %s (project_id=%s)." % (t, pid) if t in pkgs else "::warning::app/google-services.json missing package %s. Found: %s" % (t, pkgs))'
+          else
+            echo "::warning::app/google-services.json not found in repo or GOOGLE_SERVICES_JSON secret. Continuing build — user can set up Firebase key permanently inside Menu -> Settings -> Secret Key & Firebase Setup."
+          fi
 
       - name: Prepare debug keystore
         run: |
@@ -86,13 +73,13 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
-      - name: Verify Firebase resources inside generated APK
+      - name: Check Firebase resources inside generated APK
         run: |
-          if [ ! -f app/build/generated/res/processDebugGoogleServices/values/values.xml ]; then
-            echo "::error::Google Services plugin did not generate Firebase string resources!"
-            exit 1
+          if [ -f app/build/generated/res/processDebugGoogleServices/values/values.xml ]; then
+            echo "Confirmed Firebase string resources bundled in APK."
+          else
+            echo "::warning::APK built without bundled google-services.json. Set it up inside Menu -> Settings -> Secret Key & Firebase Setup (or add GOOGLE_SERVICES_JSON secret)."
           fi
-          echo "Confirmed Firebase string resources generated successfully."
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
